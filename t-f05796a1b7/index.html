@@ -230,6 +230,7 @@ if(x==='a81d60ec72ecf35e2a3a58eaeef7f8cdce22a130fe737b62f471b71b5cf4baa3'){try{l
 .hg b{font-size:17px;font-weight:700;white-space:nowrap}
 .pct{text-align:right}.pct b{color:var(--ink)}
 .hc[open] .pbar{margin-bottom:6px}
+.rq{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--mute);margin-top:6px;white-space:nowrap}.rq span{overflow:hidden;text-overflow:ellipsis}.rq span:first-child{flex:none}.hc[open] .rq{display:none}
 .lt{font-size:13px;line-height:1.4;font-weight:500;color:light-dark(#8a6100,#e0b45c);margin:0 0 8px}
 .wn{color:var(--warn)}
 .jr{background:light-dark(#fff6e8,#2e2615);border-radius:14px;padding:10px 12px;margin-top:8px}
@@ -336,6 +337,8 @@ const LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><r
   + '<rect x="7" y="20.6" width="26" height="1.6" rx=".8" fill="#fff"/>'
   + '<g fill="#7fe3a9"><rect x="7" y="23.4" width="17" height="3.2" rx="1.6"/><rect x="7" y="28" width="11" height="3.2" rx="1.6"/><rect x="7" y="32.6" width="20" height="3.2" rx="1.6"/></g></svg>';
 const BRAND = { name: 'Лучший P2P стакан', logo: 'data:image/svg+xml,' + encodeURIComponent(LOGO_SVG) };
+/* реквизиты для поступлений по ордерам из истории */
+const REQ = {bank:'БЖФ', via:'СБП по номеру', req:'+7 (961) 056-06-24', recv:'Арсен Эдуардович Т'};
 const RATE = 90.71, START = 2668.56; /* курс и стартовый баланс = резерв */
 /* пополнения кошелька по умолчанию: [день, месяц, час, мин, сумма] */
 const DEPOSITS = [[21,9,9,53,4544],[21,9,1,9,7000],[19,9,22,52,7800],[19,9,22,5,7000],[19,9,21,20,7100],
@@ -373,7 +376,7 @@ const kurs = n => n ? nf2.format(n) + '\u00a0₽' : '—';
 function seed() {
   /* История по умолчанию: реальные ордера, чтобы были видны возможности */
   const T = (d, m, h, mi) => new Date(2026, m - 1, d, h, mi).getTime();
-  const imp = (id, c, cl, target, actual, n, avg, late) => ({id, created:c, closed:cl, target, actual, n, avg, imp:true, baseSold:actual / avg, bank:'',
+  const imp = (id, c, cl, target, actual, n, avg, late) => ({id, created:c, closed:cl, target, actual, n, avg, imp:true, baseSold:actual / avg, ...REQ,
     status: actual >= target ? 'done' : actual > 0 ? 'partial' : 'cancelled', late});
   const orders = [
     imp(484655, T(22,9,10,10), T(22,9,10,25), 180000, 142859, 33, 90.80),
@@ -394,6 +397,7 @@ if (S.seq < 100000) { /* перевод старых коротких номер
 }
 if (!S.v8) { S.bal = START; S.v8 = 1; }
 if (!S.v7) { S.tx = depTx(); S.v7 = 1; }
+if (!S.v10) { S.orders.forEach(o => { if (o.imp) Object.assign(o, REQ); }); S.v10 = 1; }
 if (!S.v9) { const o = S.orders.find(x => x.id === 483902 && x.imp); if (o) delete o.late; S.v9 = 1; }
 S.rate = RATE; /* курс задаётся владельцем, а не хранится у пользователя */
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -525,11 +529,16 @@ function hRow(o) {
   <div class="ht"><b>№${o.id}</b><span class="tl">${span(o.created, o.closed)}</span><span class="bdg ${c}">${l} · ${Math.round(pc)}%</span></div>
   <div class="hg"><div><small>Ордер на</small><b>${rub(o.target)}</b></div><div><small>Фактически</small><b class="${o.actual ? 'g' : ''}">${rub(o.actual)}</b>${o.n ? `<small>${o.n} ${plural(o.n, ['ордер', 'ордера', 'ордеров'])}</small>` : ''}</div><div class="pct"><small>Ср. курс</small><b>${kurs(av)}</b></div></div>
   ${ls ? `<div class="lt">✎ в т.ч. +${rub(ls)} после закрытия · ${esc(lbl)}</div>` : ''}
-  <div class="pbar thin"><i style="width:${pc - pl}%"></i><i class="p" style="width:${pl}%"></i></div></summary>
+  <div class="pbar thin"><i style="width:${pc - pl}%"></i><i class="p" style="width:${pl}%"></i></div>
+  ${o.req ? `<div class="rq"><span>${esc([o.bank, (o.via ? 'СБП ' : '') + o.req.replace(/[()]/g, '')].filter(Boolean).join(' · '))}</span>${o.recv ? `<span>${esc(o.recv)}</span>` : ''}</div>` : ''}</summary>
    ${row('Открыт', dt(o.created))}
    ${row('Закрыт', dt(o.closed))}
    ${L.length ? row('Последняя правка', last ? dt(last) : esc(notes[0]), 'wn') : ''}
+   ${o.req || o.recv ? `<div class="jt" style="margin:12px 0 2px;color:var(--mute)">Реквизиты для поступлений</div>` : ''}
+   ${o.recv ? row('Получатель', esc(o.recv)) : ''}
    ${o.bank ? row('Банк', esc(o.bank)) : ''}
+   ${o.via ? row('Способ', esc(o.via)) : ''}
+   ${o.req ? row(o.via ? 'Номер' : 'Реквизиты', esc(o.req)) : ''}
    ${row('Средний курс', kurs(av))}
    ${o.rate ? row('Курс при выставлении', kurs(o.rate)) : ''}
    ${row('Продано', usd(f.sold))}
